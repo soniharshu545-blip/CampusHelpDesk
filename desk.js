@@ -25,6 +25,34 @@ import {
 import {
     STORAGE_FULL_PHOTO_ERROR, compressPhotoFile, formatPhotoSizeKb, isSafePhotoDataUrl,
 } from "./photo.js";
+import {
+    VOTING_STORAGE_KEY, castPollVote, createPoll, listCommunityVotingData, reviewPollSuggestion,
+    setPollStatus, suggestPollTopic, supportPollSuggestion,
+} from "./voting.js";
+import { renderVotingSection } from "./voting-view.js";
+import {
+    WORKORDERS_STORAGE_KEY, addWorkOrderChecklistStep, addWorkOrderProgress, createWorkOrder,
+    getComplaintWorkOrdersAndProof, listWorkOrdersForActor, toggleWorkOrderChecklistStep, updateWorkOrder,
+} from "./work-orders.js";
+import { renderWorkOrdersSection } from "./work-orders-view.js";
+import { renderRepairProofBlock, saveRepairProof, submitRepairFeedback } from "./repair-proof.js";
+import {
+    LOST_FOUND_STORAGE_KEY, createLostFoundListing, listLostFoundForActor,
+    moderateLostFoundListing, submitLostFoundClaim,
+} from "./lost-found.js";
+import { renderLostFoundSection } from "./lost-found-view.js";
+import {
+    QUEUE_STORAGE_KEY, bookQueueAppointment, callNextInQueue, cancelOwnAppointment,
+    configureServiceDesk, defaultQueueDate, listQueueWorkspace, updateAppointmentStatus,
+} from "./staff-queue.js";
+import { renderQueueSection } from "./queue-view.js";
+import {
+    EXCHANGE_STORAGE_KEY, completeHelpExchangeRequest, createHelpExchangeRequest,
+    listHelpExchangeForActor, moderateHelpExchangeRequest, offerHelpOnExchange,
+    reportHelpExchangeAbuse, respondToHelpOffer,
+} from "./help-exchange.js";
+import { renderHelpExchangeSection } from "./help-exchange-view.js";
+import { renderDashboardSection } from "./dashboard-view.js";
 
 const byId = id => document.getElementById(id);
 const screen = {
@@ -37,10 +65,15 @@ const screen = {
     form: byId("intake-form"), intakeTitle: byId("intake-title"), intakeError: byId("intake-error"),
     reporter: byId("reporter-field"), submit: byId("submit-intake"),
     newButton: byId("new-request"), intakeNav: byId("intake-nav"),
-    requestsNav: byId("requests-nav"), mapNav: byId("map-nav"), noticesNav: byId("notices-nav"),
+    mobileNavToggle: byId("mobile-nav-toggle"), workspaceNav: byId("workspace-nav"),
+    dashboardNav: byId("dashboard-nav"), requestsNav: byId("requests-nav"), mapNav: byId("map-nav"), noticesNav: byId("notices-nav"),
+    votingNav: byId("voting-nav"), workordersNav: byId("workorders-nav"),
+    lostfoundNav: byId("lostfound-nav"), queueNav: byId("queue-nav"), helpexchangeNav: byId("helpexchange-nav"),
     intelligenceNav: byId("intelligence-nav"), qrNav: byId("qr-nav"),
-    requestsView: byId("requests-view"), mapView: byId("map-view"), intelligenceView: byId("intelligence-view"),
-    noticesView: byId("notices-view"), qrView: byId("qr-view"),
+    dashboardView: byId("dashboard-view"), requestsView: byId("requests-view"), mapView: byId("map-view"), intelligenceView: byId("intelligence-view"),
+    noticesView: byId("notices-view"), votingView: byId("voting-view"), workordersView: byId("workorders-view"),
+    lostfoundView: byId("lostfound-view"), queueView: byId("queue-view"), helpexchangeView: byId("helpexchange-view"),
+    qrView: byId("qr-view"),
     regLocPicker: byId("registered-location-picker"), toggleQrBtn: byId("toggle-qr-scanner"),
     qrPanel: byId("qr-scanner-panel"), qrCamStart: byId("qr-camera-start"),
     qrCamStop: byId("qr-camera-stop"), qrVideo: byId("qr-video"),
@@ -72,6 +105,12 @@ const state = {
     locateProblemTicketId: null, activeMapFloor: "", navStartPoint: "Campus Main Entrance", navRouteActive: false,
     usedVoiceInIntake: false, intakePreviewId: 0,
     pendingPhoto: null, photoRunId: 0, photoProcessing: false, lastPhotoTrigger: null,
+    votingIncludeArchived: false,
+    woFilter: "all", woPrefillComplaintId: "", proofDrafts: new Map(),
+    lfFilter: { query: "", type: "all", category: "all", location: "all", status: "open_active", includeHidden: false },
+    lfPhotoDraft: null,
+    queueDeskId: "helpdesk", queueDate: defaultQueueDate(),
+    hxFilter: { query: "", category: "all", status: "active", reportedOnly: false },
 };
 const sessionKey = "campus-helpdesk-demo-account";
 const themeKey = "campus-helpdesk-theme-v1";
@@ -153,6 +192,31 @@ function resetFilters() {
     screen.priority.value = "";
 }
 
+function setNavButtonText(btn, label) {
+    if (!btn) return;
+    const span = btn.querySelector?.(".nav-label");
+    if (span) span.textContent = label;
+    else btn.textContent = label;
+}
+
+function setMobileNavOpen(open) {
+    if (!screen.workspaceNav || !screen.mobileNavToggle) return;
+    const isOpen = Boolean(open);
+    if (screen.workspaceNav.classList) {
+        screen.workspaceNav.classList.toggle("is-open", isOpen);
+    } else {
+        const cls = String(screen.workspaceNav.className || "").split(/\s+/).filter(c => c && c !== "is-open");
+        if (isOpen) cls.push("is-open");
+        screen.workspaceNav.className = cls.join(" ");
+    }
+    screen.mobileNavToggle.setAttribute?.("aria-expanded", String(isOpen));
+}
+
+screen.mobileNavToggle?.addEventListener("click", () => {
+    const currentlyOpen = screen.mobileNavToggle.getAttribute?.("aria-expanded") === "true";
+    setMobileNavOpen(!currentlyOpen);
+});
+
 function write(change, notice) {
     try {
         change();
@@ -162,6 +226,7 @@ function write(change, notice) {
     }
     intelligence.invalidate();
     render();
+    if (state.view === "dashboard") renderDashboardView();
     if (isStaff() && state.view === "intelligence") refreshIntelligenceView({ force: false });
     if (state.view === "map") renderMapView();
     announce(notice);
@@ -177,13 +242,20 @@ function nextPaint() {
 
 function applyWorkspaceView() {
     const staff = isStaff();
+    setMobileNavOpen(false);
     if (!staff && (state.view === "intelligence" || state.view === "qr")) {
-        state.view = "requests";
+        state.view = screen.dashboardView ? "dashboard" : "requests";
     }
     const navMap = [
+        [screen.dashboardNav, "dashboard", false],
         [screen.requestsNav, "requests", false],
         [screen.mapNav, "map", false],
         [screen.noticesNav, "notices", false],
+        [screen.votingNav, "voting", false],
+        [screen.workordersNav, "workorders", false],
+        [screen.lostfoundNav, "lostfound", false],
+        [screen.queueNav, "queue", false],
+        [screen.helpexchangeNav, "helpexchange", false],
         [screen.intelligenceNav, "intelligence", true],
         [screen.qrNav, "qr", true],
     ];
@@ -194,9 +266,15 @@ function applyWorkspaceView() {
         else btn.removeAttribute?.("aria-current");
     }
 
+    if (screen.dashboardView) screen.dashboardView.hidden = state.view !== "dashboard";
     if (screen.requestsView) screen.requestsView.hidden = state.view !== "requests";
     if (screen.mapView) screen.mapView.hidden = state.view !== "map";
     if (screen.noticesView) screen.noticesView.hidden = state.view !== "notices";
+    if (screen.votingView) screen.votingView.hidden = state.view !== "voting";
+    if (screen.workordersView) screen.workordersView.hidden = state.view !== "workorders";
+    if (screen.lostfoundView) screen.lostfoundView.hidden = state.view !== "lostfound";
+    if (screen.queueView) screen.queueView.hidden = state.view !== "queue";
+    if (screen.helpexchangeView) screen.helpexchangeView.hidden = state.view !== "helpexchange";
     if (screen.intelligenceView) {
         screen.intelligenceView.hidden = !(staff && state.view === "intelligence");
         if (!staff) screen.intelligenceView.replaceChildren();
@@ -219,9 +297,39 @@ function applyWorkspaceView() {
         screen.description.textContent = staff
             ? "Publish, edit, expire, or manually approve building-targeted campus announcements."
             : "Active campus announcements and advisories by hostel, building, and facility.";
+    } else if (state.view === "voting") {
+        screen.title.textContent = "Campus Community Voting";
+        screen.description.textContent = staff
+            ? "Create community polls, approve student topic suggestions, and review aggregate participation."
+            : "Vote once on active campus polls or suggest improvement topics for staff review.";
+    } else if (state.view === "workorders") {
+        screen.title.textContent = "Campus Work Order System";
+        screen.description.textContent = staff
+            ? "Convert complaints into maintenance tasks, manage checklists, track overdue jobs, and attach before/after repair proof."
+            : "Track maintenance work orders and review before/after repair evidence linked to your complaints.";
+    } else if (state.view === "lostfound") {
+        screen.title.textContent = "Campus Lost & Found";
+        screen.description.textContent = staff
+            ? "Review Lost & Found listings, inspect possible matches, moderate flagged posts, and settle disputed claims."
+            : "Report lost or found campus items, review unverified match suggestions, and submit private ownership claims.";
+    } else if (state.view === "queue") {
+        screen.title.textContent = "Smart Staff Queue";
+        screen.description.textContent = staff
+            ? "Configure office desk hours and queue capacity, call next tokens, and update appointment statuses."
+            : "Book available office time slots, receive a queue token, and track live queue position.";
+    } else if (state.view === "helpexchange") {
+        screen.title.textContent = "Campus Help Exchange";
+        screen.description.textContent = staff
+            ? "Peer-to-peer student assistance board (non-emergency). Review abuse reports and moderate inappropriate listings."
+            : "Peer-to-peer non-emergency student assistance. Request or offer help in-app without sharing personal contacts.";
     } else if (staff && state.view === "qr") {
         screen.title.textContent = "Campus QR Connect";
         screen.description.textContent = "Generate and download verified location QR codes for classrooms, hostels, labs, libraries, and facilities.";
+    } else if (state.view === "dashboard" && screen.dashboardView) {
+        screen.title.textContent = "Dashboard";
+        screen.description.textContent = staff
+            ? "Live campus complaint volume, pending work orders, queue appointments, and key operational alerts."
+            : "Overview of your submitted requests, active maintenance work orders, upcoming desk appointments, and notices.";
     } else if (state.actor) {
         screen.title.textContent = staff ? "Service desk" : "My requests";
         screen.description.textContent = staff
@@ -233,7 +341,468 @@ function applyWorkspaceView() {
 function updateNoticesNavCount() {
     if (!screen.noticesNav) return;
     const activeCount = listNotices({ includeExpired: false }).length;
-    screen.noticesNav.textContent = activeCount > 0 ? `Notices (${activeCount})` : "Notices";
+    setNavButtonText(screen.noticesNav, activeCount > 0 ? `Notices (${activeCount})` : "Notices");
+}
+
+function navigateToView(viewKey, filterOpts = {}) {
+    if (!state.actor) return;
+    if (viewKey === "requests") {
+        resetFilters();
+        if (filterOpts.status && screen.status) screen.status.value = filterOpts.status;
+        if (filterOpts.priority && isStaff() && screen.priority) screen.priority.value = filterOpts.priority;
+        state.view = "requests";
+        applyWorkspaceView();
+        render();
+        return;
+    }
+    if (viewKey === "dashboard" && screen.dashboardView) {
+        state.view = "dashboard";
+        applyWorkspaceView();
+        renderDashboardView();
+        return;
+    }
+    if (viewKey === "map") {
+        state.view = "map";
+        applyWorkspaceView();
+        renderMapView();
+        return;
+    }
+    if (viewKey === "notices") {
+        state.view = "notices";
+        applyWorkspaceView();
+        renderNoticesView();
+        return;
+    }
+    if (viewKey === "voting") {
+        state.view = "voting";
+        applyWorkspaceView();
+        renderVotingView();
+        return;
+    }
+    if (viewKey === "workorders") {
+        state.view = "workorders";
+        applyWorkspaceView();
+        renderWorkOrdersView();
+        return;
+    }
+    if (viewKey === "lostfound") {
+        state.view = "lostfound";
+        applyWorkspaceView();
+        renderLostFoundView();
+        return;
+    }
+    if (viewKey === "queue") {
+        state.view = "queue";
+        applyWorkspaceView();
+        renderQueueView();
+        return;
+    }
+    if (viewKey === "helpexchange") {
+        state.view = "helpexchange";
+        applyWorkspaceView();
+        renderHelpExchangeView();
+        return;
+    }
+    if (viewKey === "intelligence" && isStaff()) {
+        state.view = "intelligence";
+        applyWorkspaceView();
+        refreshIntelligenceView({ force: true });
+        return;
+    }
+    if (viewKey === "qr" && isStaff()) {
+        state.view = "qr";
+        applyWorkspaceView();
+        renderQrView();
+    }
+}
+
+function renderDashboardView() {
+    if (!screen.dashboardView || !state.actor) return;
+    const staff = isStaff();
+    const allReqs = allRequests(state.seed);
+    const visibleReqs = allReqs.filter(r => staff || r.studentId === state.actor.id);
+    const woData = listWorkOrdersForActor(state.actor, allReqs, { filter: "all" });
+    const qData = listQueueWorkspace(state.actor, { deskId: state.queueDeskId, date: state.queueDate });
+    const today = defaultQueueDate();
+    const upcomingItems = (qData.appointments ?? []).filter(a =>
+        ["waiting", "called", "in_service"].includes(a.status) && (!a.date || a.date >= today)
+    );
+    const notices = listNotices({ includeExpired: false });
+    const lfData = listLostFoundForActor(state.actor, { includeHidden: false });
+    const intelSnap = staff ? getCampusIntelligence() : null;
+
+    renderDashboardSection(screen.dashboardView, {
+        actor: state.actor,
+        isStaff: staff,
+        requests: visibleReqs,
+        seedError: state.seedError,
+        storageError: systemNotice(),
+        workOrdersSummary: {
+            ...(woData.summary ?? { total: 0, pending: 0, overdue: 0, completed: 0 }),
+            items: woData.workOrders ?? [],
+        },
+        queueSummary: {
+            date: qData.date || today,
+            upcomingCount: upcomingItems.length,
+            items: upcomingItems,
+            desks: qData.desks ?? [],
+        },
+        notices,
+        lostFoundData: lfData,
+        intelligenceSnapshot: intelSnap,
+        onNavigate: (viewKey, opts) => navigateToView(viewKey, opts),
+        onSelectTicket: ticketId => {
+            if (!ticketId) return;
+            resetFilters();
+            state.selected = ticketId;
+            state.view = "requests";
+            applyWorkspaceView();
+            render();
+        },
+        onOpenIntake: () => openIntake(),
+    });
+}
+
+function renderVotingView() {
+    if (!screen.votingView || !state.actor) return;
+    const staff = isStaff();
+    const data = listCommunityVotingData(state.actor, { includeArchived: staff && state.votingIncludeArchived });
+    renderVotingSection(screen.votingView, {
+        isStaff: staff,
+        data,
+        includeArchived: state.votingIncludeArchived,
+        onToggleArchived: next => {
+            state.votingIncludeArchived = Boolean(next);
+            renderVotingView();
+        },
+        onCreatePoll: payload => {
+            const id = createPoll(payload, state.actor);
+            renderVotingView();
+            announce(`Community poll ${id} saved.`);
+        },
+        onSetPollStatus: (pollId, status) => {
+            setPollStatus(pollId, status, state.actor);
+            renderVotingView();
+            announce(`Poll ${pollId} status updated to ${status}.`);
+        },
+        onCastVote: (pollId, optionId) => {
+            castPollVote(pollId, optionId, state.actor);
+            renderVotingView();
+            announce("Your vote has been recorded.");
+        },
+        onSuggestTopic: payload => {
+            const id = suggestPollTopic(payload, state.actor);
+            renderVotingView();
+            announce(`Poll proposal ${id} submitted for staff review.`);
+        },
+        onSupportSuggestion: sugId => {
+            supportPollSuggestion(sugId, state.actor);
+            renderVotingView();
+            announce("Proposal supported.");
+        },
+        onReviewSuggestion: (sugId, payload) => {
+            reviewPollSuggestion(sugId, payload, state.actor);
+            renderVotingView();
+            announce("Proposal reviewed.");
+        },
+    });
+}
+
+function renderProofSlotForKey(slotEl, { workOrder = null, complaint = null } = {}) {
+    const key = workOrder ? `WO:${workOrder.id}` : `CMP:${complaint?.id ?? ""}`;
+    const staff = isStaff();
+    const cid = workOrder?.complaintId || complaint?.id || "";
+    const reqObj = complaint ?? allRequests(state.seed).find(r => r.id === cid) ?? null;
+    const proof = workOrder?.repairProof ?? (cid ? getComplaintWorkOrdersAndProof(cid, state.actor, reqObj).complaintProof : null);
+    const canFeedback = !staff && Boolean(reqObj && reqObj.studentId === state.actor?.id && proof);
+
+    renderRepairProofBlock(slotEl, {
+        proof,
+        workOrderId: workOrder?.id ?? "",
+        complaintId: cid,
+        isStaff: staff,
+        canStudentFeedback: canFeedback,
+        draftState: state.proofDrafts.get(key) ?? null,
+        onDraftChange: nextDraft => {
+            state.proofDrafts.set(key, nextDraft);
+        },
+        onSaveProof: payload => {
+            saveRepairProof(payload, state.actor);
+            state.proofDrafts.delete(key);
+            render();
+            if (state.view === "workorders") renderWorkOrdersView();
+            announce("Repair proof saved cleanly.");
+        },
+        onSubmitFeedback: payload => {
+            submitRepairFeedback(payload, state.actor, reqObj);
+            render();
+            if (state.view === "workorders") renderWorkOrdersView();
+            announce("Your repair verification feedback was saved.");
+        },
+        onOpenPhoto: (photo, trigger) => openPhotoModal(photo, trigger),
+    });
+}
+
+function renderTicketWorkOrdersAndProof(extrasEl, request) {
+    if (!extrasEl || !request || !state.actor) return;
+    extrasEl.replaceChildren();
+    const staff = isStaff();
+    const { workOrders, complaintProof } = getComplaintWorkOrdersAndProof(request.id, state.actor, request);
+
+    if (workOrders.length || staff) {
+        const woBox = el("section", undefined, "request-body");
+        woBox.dataset.section = "ticket-workorders";
+        const head = el("div", undefined, "badges");
+        head.append(el("h3", `Linked maintenance work orders (${workOrders.length})`));
+        if (staff) {
+            const createBtn = el("button", "Create / manage work order", "locate-btn");
+            createBtn.type = "button";
+            createBtn.addEventListener("click", () => {
+                state.woPrefillComplaintId = request.id;
+                state.view = "workorders";
+                applyWorkspaceView();
+                renderWorkOrdersView();
+            });
+            head.append(createBtn);
+        } else if (workOrders.length) {
+            const openBtn = el("button", "Open in Work Orders", "locate-btn");
+            openBtn.type = "button";
+            openBtn.addEventListener("click", () => {
+                state.view = "workorders";
+                applyWorkspaceView();
+                renderWorkOrdersView();
+            });
+            head.append(openBtn);
+        }
+        woBox.append(head);
+
+        if (!workOrders.length) {
+            woBox.append(el("p", "No maintenance work order created for this complaint yet.", "muted"));
+        } else {
+            for (const wo of workOrders) {
+                const row = el("div", undefined, "update");
+                row.append(
+                    el("strong", `${wo.id}: ${wo.title} (${wo.statusLabel})`),
+                    el("p", `Assigned: ${wo.assignee || "Unassigned"} · Checklist ${wo.checklistProgress.done}/${wo.checklistProgress.total}`, "row-meta"),
+                );
+                if (wo.updates?.length) {
+                    const lastUpd = wo.updates[wo.updates.length - 1];
+                    row.append(el("p", `Latest update: ${lastUpd.text}`, "row-meta"));
+                }
+                woBox.append(row);
+            }
+        }
+        extrasEl.append(woBox);
+    }
+
+    if (complaintProof || staff || workOrders.length) {
+        const proofEl = el("section", undefined, "request-body");
+        proofEl.dataset.section = "ticket-repair-proof";
+        renderProofSlotForKey(proofEl, { complaint: request, workOrder: workOrders[0] ?? null });
+        extrasEl.append(proofEl);
+    }
+}
+
+function renderWorkOrdersView() {
+    if (!screen.workordersView || !state.actor) return;
+    const staff = isStaff();
+    const allReqs = allRequests(state.seed);
+    const data = listWorkOrdersForActor(state.actor, allReqs, { filter: state.woFilter });
+
+    renderWorkOrdersSection(screen.workordersView, {
+        isStaff: staff,
+        data,
+        complaints: staff ? allReqs : allReqs.filter(r => r.studentId === state.actor.id),
+        filter: state.woFilter,
+        prefillComplaintId: state.woPrefillComplaintId,
+        onFilterChange: nextFilter => {
+            state.woFilter = nextFilter || "all";
+            renderWorkOrdersView();
+        },
+        onCreateWorkOrder: (payload, matchComplaint) => {
+            const id = createWorkOrder(payload, state.actor, { complaint: matchComplaint });
+            state.woPrefillComplaintId = "";
+            renderWorkOrdersView();
+            render();
+            announce(`Work order ${id} created.`);
+        },
+        onUpdateWorkOrder: (woId, updates) => {
+            updateWorkOrder(woId, updates, state.actor);
+            renderWorkOrdersView();
+            render();
+            announce(`Work order ${woId} updated.`);
+        },
+        onAddChecklist: (woId, text) => {
+            addWorkOrderChecklistStep(woId, text, state.actor);
+            renderWorkOrdersView();
+        },
+        onToggleChecklist: (woId, stepId, done) => {
+            toggleWorkOrderChecklistStep(woId, stepId, done, state.actor);
+            renderWorkOrdersView();
+        },
+        onAddProgress: (woId, message) => {
+            addWorkOrderProgress(woId, message, state.actor);
+            renderWorkOrdersView();
+            render();
+            announce("Work order progress posted.");
+        },
+        onOpenMapLocation: wo => {
+            const linked = allReqs.find(r => r.id === wo.complaintId);
+            if (linked) locateProblemOnMap(linked);
+            else if (wo.location?.locationCode) openMapAtLocation(wo.location.locationCode);
+            else {
+                state.view = "map";
+                applyWorkspaceView();
+                renderMapView();
+            }
+        },
+        onOpenComplaint: cid => {
+            state.selected = cid;
+            state.view = "requests";
+            applyWorkspaceView();
+            render();
+        },
+        onRenderProofSlot: (slotEl, wo) => renderProofSlotForKey(slotEl, { workOrder: wo }),
+    });
+}
+
+function renderLostFoundView() {
+    if (!screen.lostfoundView || !state.actor) return;
+    const staff = isStaff();
+    const data = listLostFoundForActor(state.actor, {
+        ...state.lfFilter,
+        includeHidden: staff && Boolean(state.lfFilter.includeHidden),
+    });
+
+    renderLostFoundSection(screen.lostfoundView, {
+        isStaff: staff,
+        data,
+        filterState: { ...state.lfFilter },
+        photoDraft: state.lfPhotoDraft,
+        onPhotoDraftChange: next => {
+            state.lfPhotoDraft = next;
+        },
+        onFilterChange: next => {
+            state.lfFilter = { ...state.lfFilter, ...next };
+            renderLostFoundView();
+        },
+        onCreateListing: payload => {
+            const id = createLostFoundListing(payload, state.actor);
+            state.lfPhotoDraft = null;
+            renderLostFoundView();
+            announce(`Lost & Found listing ${id} published.`);
+        },
+        onSubmitClaim: (listingId, payload) => {
+            submitLostFoundClaim(listingId, payload, state.actor);
+            renderLostFoundView();
+            announce("Claim or match report submitted safely in-app.");
+        },
+        onModerate: (listingId, payload) => {
+            moderateLostFoundListing(listingId, payload, state.actor);
+            renderLostFoundView();
+            announce("Listing updated.");
+        },
+        onOpenPhoto: (photo, trigger) => openPhotoModal(photo, trigger),
+    });
+}
+
+function renderQueueView() {
+    if (!screen.queueView || !state.actor) return;
+    const staff = isStaff();
+    const data = listQueueWorkspace(state.actor, {
+        deskId: state.queueDeskId,
+        date: state.queueDate,
+    });
+
+    renderQueueSection(screen.queueView, {
+        isStaff: staff,
+        data,
+        selectedDeskId: state.queueDeskId,
+        onDateChange: nextDate => {
+            state.queueDate = nextDate || defaultQueueDate();
+            renderQueueView();
+        },
+        onSelectDesk: nextDeskId => {
+            state.queueDeskId = nextDeskId;
+            renderQueueView();
+        },
+        onConfigureDesk: (deskId, cfg) => {
+            configureServiceDesk(deskId, cfg, state.actor);
+            renderQueueView();
+            announce("Service desk schedule and capacity updated.");
+        },
+        onBookSlot: payload => {
+            const booked = bookQueueAppointment(payload, state.actor);
+            renderQueueView();
+            announce(`Appointment confirmed: ${booked.token} at ${booked.slotTime}.`);
+        },
+        onCancelBooking: bookingId => {
+            cancelOwnAppointment(bookingId, state.actor);
+            renderQueueView();
+            announce("Appointment cancelled.");
+        },
+        onCallNext: (deskId, date) => {
+            const called = callNextInQueue(deskId, date, state.actor);
+            renderQueueView();
+            announce(`Called ${called.token}.`);
+        },
+        onUpdateStatus: (bookingId, status) => {
+            updateAppointmentStatus(bookingId, status, state.actor);
+            renderQueueView();
+            announce("Queue status updated.");
+        },
+        onOpenMapLocation: locCode => openMapAtLocation(locCode),
+    });
+}
+
+function renderHelpExchangeView() {
+    if (!screen.helpexchangeView || !state.actor) return;
+    const staff = isStaff();
+    const data = listHelpExchangeForActor(state.actor, {
+        ...state.hxFilter,
+        reportedOnly: staff && Boolean(state.hxFilter.reportedOnly),
+    });
+
+    renderHelpExchangeSection(screen.helpexchangeView, {
+        isStaff: staff,
+        data,
+        filterState: { ...state.hxFilter },
+        onFilterChange: next => {
+            state.hxFilter = { ...state.hxFilter, ...next };
+            renderHelpExchangeView();
+        },
+        onCreateRequest: payload => {
+            const id = createHelpExchangeRequest(payload, state.actor);
+            renderHelpExchangeView();
+            announce(`Peer help request ${id} posted.`);
+        },
+        onOfferHelp: (reqId, payload) => {
+            offerHelpOnExchange(reqId, payload, state.actor);
+            renderHelpExchangeView();
+            announce("Peer assistance offer sent in-app.");
+        },
+        onRespondOffer: (reqId, offerId, decision) => {
+            respondToHelpOffer(reqId, offerId, decision, state.actor);
+            renderHelpExchangeView();
+            announce(`Offer ${decision}ed.`);
+        },
+        onCompleteRequest: (reqId, payload) => {
+            completeHelpExchangeRequest(reqId, payload, state.actor);
+            renderHelpExchangeView();
+            announce("Peer assistance marked completed.");
+        },
+        onReportAbuse: (reqId, payload) => {
+            reportHelpExchangeAbuse(reqId, payload, state.actor);
+            renderHelpExchangeView();
+            announce("Report flagged for staff moderation.");
+        },
+        onModerate: (reqId, payload) => {
+            moderateHelpExchangeRequest(reqId, payload, state.actor);
+            renderHelpExchangeView();
+            announce("Help Exchange listing moderated.");
+        },
+        onOpenOfficialIntake: () => openIntake(),
+    });
 }
 
 function renderNoticesView() {
@@ -577,6 +1146,9 @@ function render() {
     state.selected = selected?.id ?? null;
     screen.count.textContent = visible.length + " of " + owned.length + " requests";
     renderList(screen.list, visible, state.selected, staff, select);
+    const ticketExtras = selected
+        ? getComplaintWorkOrdersAndProof(selected.id, state.actor, selected)
+        : { workOrders: [], complaintProof: null };
     renderTicket(screen.ticket, selected, staff, changes => {
         const validation = validateReview(changes);
         if (!validation.ok) {
@@ -598,6 +1170,9 @@ function render() {
         onSelect: select,
         onLocateProblem: target => locateProblemOnMap(target),
         onOpenPhoto: (photo, triggerEl) => openPhotoModal(photo, triggerEl),
+        workOrders: ticketExtras.workOrders,
+        complaintProof: ticketExtras.complaintProof,
+        onRenderTicketExtras: (extrasEl, req) => renderTicketWorkOrdersAndProof(extrasEl, req),
         onAddInternalNote: noteText => {
             write(() => {
                 addInternalNote(selected.id, noteText, state.actor);
@@ -1179,7 +1754,7 @@ function openWorkspace(account) {
     state.intelRunId++;
     state.actor = account;
     state.selected = null;
-    state.view = "requests";
+    state.view = screen.dashboardView ? "dashboard" : "requests";
     state.editingNotice = null;
     state.intelligenceNoticeDraft = null;
     state.selectedMapCode = null;
@@ -1188,6 +1763,9 @@ function openWorkspace(account) {
     state.activeMapFloor = "";
     state.navStartPoint = "Campus Main Entrance";
     state.navRouteActive = false;
+    state.woPrefillComplaintId = "";
+    state.proofDrafts.clear();
+    state.lfPhotoDraft = null;
     state.drafts.clear();
     screen.ticket.dataset.requestId = "";
     screen.ticket.dataset.staff = "";
@@ -1200,12 +1778,13 @@ function openWorkspace(account) {
     screen.role.textContent = account.role;
     const action = isStaff() ? "Log a message" : "New request";
     screen.newButton.textContent = action;
-    screen.intakeNav.textContent = action;
+    setNavButtonText(screen.intakeNav, action);
     screen.priorityField.hidden = !isStaff();
     resetFilters();
     updateNoticesNavCount();
     applyWorkspaceView();
     render();
+    if (state.view === "dashboard") renderDashboardView();
     applyDeepLinkLocation();
     announce(systemNotice());
 }
@@ -1256,6 +1835,9 @@ byId("signout").addEventListener("click", () => {
     state.activeMapFloor = "";
     state.navStartPoint = "Campus Main Entrance";
     state.navRouteActive = false;
+    state.woPrefillComplaintId = "";
+    state.proofDrafts.clear();
+    state.lfPhotoDraft = null;
     state.drafts.clear();
     screen.ticket.dataset.requestId = "";
     screen.ticket.dataset.staff = "";
@@ -1264,21 +1846,15 @@ byId("signout").addEventListener("click", () => {
     closePhotoModal();
     screen.ticket.replaceChildren();
     screen.list.replaceChildren();
-    if (screen.mapView) {
-        screen.mapView.replaceChildren();
-        screen.mapView.hidden = true;
-    }
-    if (screen.intelligenceView) {
-        screen.intelligenceView.replaceChildren();
-        screen.intelligenceView.hidden = true;
-    }
-    if (screen.qrView) {
-        screen.qrView.replaceChildren();
-        screen.qrView.hidden = true;
-    }
-    if (screen.noticesView) {
-        screen.noticesView.replaceChildren();
-        screen.noticesView.hidden = true;
+    setMobileNavOpen(false);
+    for (const viewEl of [
+        screen.dashboardView, screen.mapView, screen.intelligenceView, screen.qrView, screen.noticesView,
+        screen.votingView, screen.workordersView, screen.lostfoundView, screen.queueView, screen.helpexchangeView,
+    ]) {
+        if (viewEl) {
+            viewEl.replaceChildren();
+            viewEl.hidden = true;
+        }
     }
     if (screen.intelligenceNav) {
         screen.intelligenceNav.hidden = true;
@@ -1288,16 +1864,17 @@ byId("signout").addEventListener("click", () => {
         screen.qrNav.hidden = true;
         screen.qrNav.removeAttribute?.("aria-current");
     }
-    if (screen.requestsView) screen.requestsView.hidden = false;
+    if (screen.requestsView) screen.requestsView.hidden = Boolean(screen.dashboardView);
+    if (screen.dashboardView) screen.dashboardView.hidden = false;
     screen.workspace.hidden = true;
     screen.signin.hidden = false;
     screen.picker.focus();
 });
+screen.dashboardNav?.addEventListener("click", () => {
+    navigateToView("dashboard");
+});
 byId("requests-nav").addEventListener("click", () => {
-    state.view = "requests";
-    applyWorkspaceView();
-    resetFilters();
-    render();
+    navigateToView("requests");
 });
 screen.mapNav?.addEventListener("click", () => {
     state.view = "map";
@@ -1308,6 +1885,31 @@ screen.noticesNav?.addEventListener("click", () => {
     state.view = "notices";
     applyWorkspaceView();
     renderNoticesView();
+});
+screen.votingNav?.addEventListener("click", () => {
+    state.view = "voting";
+    applyWorkspaceView();
+    renderVotingView();
+});
+screen.workordersNav?.addEventListener("click", () => {
+    state.view = "workorders";
+    applyWorkspaceView();
+    renderWorkOrdersView();
+});
+screen.lostfoundNav?.addEventListener("click", () => {
+    state.view = "lostfound";
+    applyWorkspaceView();
+    renderLostFoundView();
+});
+screen.queueNav?.addEventListener("click", () => {
+    state.view = "queue";
+    applyWorkspaceView();
+    renderQueueView();
+});
+screen.helpexchangeNav?.addEventListener("click", () => {
+    state.view = "helpexchange";
+    applyWorkspaceView();
+    renderHelpExchangeView();
 });
 screen.intelligenceNav?.addEventListener("click", () => {
     if (!isStaff()) return;
@@ -1335,7 +1937,10 @@ screen.intake.addEventListener?.("cancel", () => {
 screen.form.addEventListener?.("reset", () => {
     clearPendingPhoto();
 });
-screen.intakeNav.addEventListener("click", openIntake);
+screen.intakeNav.addEventListener("click", () => {
+    setMobileNavOpen(false);
+    openIntake();
+});
 screen.newButton.addEventListener("click", openIntake);
 screen.form.addEventListener("submit", event => {
     event.preventDefault();
@@ -1397,6 +2002,7 @@ window.addEventListener("storage", event => {
     if (event.key === "campus-helpdesk-workspace-v2" || event.key === null) {
         intelligence.invalidate();
         render();
+        if (state.view === "dashboard") renderDashboardView();
         if (isStaff() && state.view === "intelligence") refreshIntelligenceView({ force: false });
         if (state.view === "map") renderMapView();
         const notice = systemNotice();
@@ -1404,6 +2010,7 @@ window.addEventListener("storage", event => {
     }
     if (event.key === NOTICES_STORAGE_KEY || event.key === null) {
         updateNoticesNavCount();
+        if (state.view === "dashboard") renderDashboardView();
         if (state.view === "notices") renderNoticesView();
         if (state.view === "map") renderMapView();
     }
@@ -1414,6 +2021,25 @@ window.addEventListener("storage", event => {
     if (event.key === themeKey || event.key === null) {
         applyTheme(readSavedTheme(), { persist: false });
     }
+    if (event.key === VOTING_STORAGE_KEY || event.key === null) {
+        if (state.view === "voting") renderVotingView();
+    }
+    if (event.key === WORKORDERS_STORAGE_KEY || event.key === null) {
+        if (state.view === "dashboard") renderDashboardView();
+        if (state.view === "workorders") renderWorkOrdersView();
+        render();
+    }
+    if (event.key === LOST_FOUND_STORAGE_KEY || event.key === null) {
+        if (state.view === "dashboard") renderDashboardView();
+        if (state.view === "lostfound") renderLostFoundView();
+    }
+    if (event.key === QUEUE_STORAGE_KEY || event.key === null) {
+        if (state.view === "dashboard") renderDashboardView();
+        if (state.view === "queue") renderQueueView();
+    }
+    if (event.key === EXCHANGE_STORAGE_KEY || event.key === null) {
+        if (state.view === "helpexchange") renderHelpExchangeView();
+    }
 });
 
 const signedIn = accounts.find(account => account.id === sessionStorage.getItem(sessionKey));
@@ -1422,10 +2048,12 @@ try {
     state.seed = await readSeed();
     intelligence.invalidate();
     render();
+    if (state.view === "dashboard") renderDashboardView();
     if (isStaff() && state.view === "intelligence") refreshIntelligenceView({ force: false });
     if (state.view === "map") renderMapView();
 } catch {
     state.seedError = true;
+    if (state.view === "dashboard") renderDashboardView();
     if (isStaff() && state.view === "intelligence") refreshIntelligenceView({ force: false });
     if (state.view === "map") renderMapView();
     if (state.actor) announce(systemNotice());

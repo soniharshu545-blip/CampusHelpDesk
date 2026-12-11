@@ -302,7 +302,7 @@ function updateComposer(draft, getOnSend) {
 /**
  * Derive honest milestone states from recorded timestamps and status without inventing missing past transitions.
  */
-export function buildJourneyMilestones(request) {
+export function buildJourneyMilestones(request, { workOrders = [], complaintProof = null } = {}) {
     const rev = request?.review ?? {};
     const status = rev.status || "new";
     const history = Array.isArray(rev.stageHistory) ? rev.stageHistory : [];
@@ -356,6 +356,31 @@ export function buildJourneyMilestones(request) {
         });
     }
 
+    if (Array.isArray(workOrders) && workOrders.length > 0) {
+        const latestWo = workOrders[0];
+        const woDone = latestWo.status === "completed";
+        milestones.push({
+            key: "workorder",
+            label: "Work order",
+            state: woDone ? "done" : "current",
+            timeText: when(woDone ? (latestWo.completedAt || latestWo.updatedAt) : latestWo.createdAt),
+            detail: `${latestWo.id}: ${latestWo.statusLabel || latestWo.status}`,
+        });
+    }
+
+    if (complaintProof) {
+        const fbOutcome = complaintProof.studentFeedback?.outcome;
+        milestones.push({
+            key: "proof",
+            label: "Repair proof",
+            state: fbOutcome === "persists" ? "current" : "done",
+            timeText: complaintProof.uploadedAt ? when(complaintProof.uploadedAt) : "Time not recorded",
+            detail: fbOutcome === "resolved"
+                ? "Student confirmed fixed"
+                : (fbOutcome === "persists" ? "Student reported issue persists" : "Before/After evidence attached"),
+        });
+    }
+
     milestones.push({
         key: "resolved",
         label: "Resolved",
@@ -367,7 +392,7 @@ export function buildJourneyMilestones(request) {
     return milestones;
 }
 
-function journeySection(request) {
+function journeySection(request, extras = {}) {
     const section = el("section", undefined, "journey");
     section.dataset.section = "journey";
     const head = el("div", undefined, "journey-head");
@@ -378,7 +403,7 @@ function journeySection(request) {
     );
 
     const list = el("ol", undefined, "journey-steps");
-    for (const step of buildJourneyMilestones(request)) {
+    for (const step of buildJourneyMilestones(request, extras)) {
         const li = el("li", undefined, `journey-step journey-${step.state}`);
         const badge = el("span", step.label, "journey-title");
         const meta = el("span", `${step.timeText} · ${step.detail}`, "row-meta");
@@ -494,13 +519,18 @@ function duplicatesSection(matches, onSelect) {
     return section;
 }
 
-function syncTicketInPlace(container, request, staff, draft, matches, onSelect) {
+function syncTicketInPlace(container, request, staff, draft, matches, onSelect, { workOrders = [], complaintProof = null, onRenderTicketExtras } = {}) {
     container._request = request;
     const oldHead = container.querySelector(".ticket-head");
     if (oldHead) oldHead.replaceWith(ticketHead(request));
 
     const oldJourney = container.querySelector('[data-section="journey"]');
-    if (oldJourney) oldJourney.replaceWith(journeySection(request));
+    if (oldJourney) oldJourney.replaceWith(journeySection(request, { workOrders, complaintProof }));
+
+    const oldExtras = container.querySelector('[data-section="ticket-workorders-slot"]');
+    if (oldExtras && onRenderTicketExtras) {
+        onRenderTicketExtras(oldExtras, request);
+    }
 
     const oldDuplicates = container.querySelector('[data-section="duplicates"]');
     const nextDuplicates = staff ? duplicatesSection(matches, onSelect) : null;
@@ -596,12 +626,16 @@ function ticketPhotoSection(request, getOnOpenPhoto) {
     return box;
 }
 
-export function renderTicket(container, request, staff, onSave, onSend, drafts = new Map(), { allRequests = [], onSelect, onAddInternalNote, onLocateProblem, onOpenPhoto } = {}) {
+export function renderTicket(container, request, staff, onSave, onSend, drafts = new Map(), {
+    allRequests = [], onSelect, onAddInternalNote, onLocateProblem, onOpenPhoto,
+    workOrders = [], complaintProof = null, onRenderTicketExtras,
+} = {}) {
     container._onSave = onSave;
     container._onSend = onSend;
     container._onAddInternalNote = onAddInternalNote;
     container._onLocateProblem = onLocateProblem;
     container._onOpenPhoto = onOpenPhoto;
+    container._onRenderTicketExtras = onRenderTicketExtras;
     container._request = request;
     if (!request) {
         container.dataset.requestId = "";
@@ -612,7 +646,9 @@ export function renderTicket(container, request, staff, onSave, onSend, drafts =
     const matches = staff ? findSimilarRequests(request, allRequests) : [];
     const draft = getDraft(drafts, request.id);
     if (container.dataset.requestId === request.id && container.dataset.staff === String(Boolean(staff))) {
-        syncTicketInPlace(container, request, staff, draft, matches, onSelect);
+        syncTicketInPlace(container, request, staff, draft, matches, onSelect, {
+            workOrders, complaintProof, onRenderTicketExtras: container._onRenderTicketExtras,
+        });
         return;
     }
 
@@ -640,7 +676,14 @@ export function renderTicket(container, request, staff, onSave, onSend, drafts =
     }
     const photoSec = ticketPhotoSection(request, () => container._onOpenPhoto);
     if (photoSec) original.append(photoSec);
-    container.append(ticketHead(request), original, journeySection(request));
+    container.append(ticketHead(request), original, journeySection(request, { workOrders, complaintProof }));
+
+    if (container._onRenderTicketExtras) {
+        const extrasEl = el("div", undefined, "ticket-extras");
+        extrasEl.dataset.section = "ticket-workorders-slot";
+        container._onRenderTicketExtras(extrasEl, request);
+        container.append(extrasEl);
+    }
 
     if (staff) {
         const duplicates = duplicatesSection(matches, onSelect);

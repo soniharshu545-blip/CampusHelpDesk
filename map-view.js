@@ -152,21 +152,24 @@ function renderSvgMap(model, visibleLocations, selectedCode, { isStaff, activeRo
 
         if (isStaff && loc.intelligenceSignals.length > 0 && shown) {
             g.append(svgEl("circle", {
-                r: 23, fill: "none", stroke: "#b95b3c", "stroke-width": 2.5, "stroke-dasharray": "4 3",
+                r: 24, fill: "none", stroke: "#b95b3c", "stroke-width": 2.5, "stroke-dasharray": "4 3",
             }));
         }
 
         if (isSelected || isRouteDest) {
             g.append(svgEl("circle", {
-                r: 20, fill: "none", stroke: isRouteDest ? "#9c2f1f" : "#263f34", "stroke-width": 3,
+                r: 23, fill: "#f1cd99", opacity: "0.38",
+            }));
+            g.append(svgEl("circle", {
+                r: 21, fill: "none", stroke: isRouteDest ? "#9c2f1f" : "#263f34", "stroke-width": 3.5,
             }));
         }
 
         g.append(svgEl("circle", {
-            r: 14,
+            r: 15,
             fill: heatFill(loc),
             stroke: "#ffffff",
-            "stroke-width": 2,
+            "stroke-width": 2.5,
             opacity: shown ? "1" : "0.28",
         }));
 
@@ -179,12 +182,12 @@ function renderSvgMap(model, visibleLocations, selectedCode, { isStaff, activeRo
             const dotColor = loc.confirmedFacilityState === "outage"
                 ? "#9c2f1f"
                 : (loc.confirmedFacilityState === "degraded" ? "#b4742a" : "#1f6a45");
-            g.append(svgEl("circle", { cx: 11, cy: -11, r: 5, fill: dotColor, stroke: "#fff", "stroke-width": 1.5 }));
+            g.append(svgEl("circle", { cx: 12, cy: -12, r: 5.5, fill: dotColor, stroke: "#fff", "stroke-width": 1.5 }));
         }
 
         g.append(svgEl("text", {
             class: "map-marker-label",
-            y: 28, "text-anchor": "middle", fill: "#212820", "font-size": "11", "font-weight": isSelected ? "700" : "600",
+            y: 30, "text-anchor": "middle", fill: "#212820", "font-size": "11.5", "font-weight": isSelected ? "700" : "600",
             opacity: shown ? "1" : "0.35",
         }, shortMarkerLabel(loc.label)));
 
@@ -480,7 +483,7 @@ function renderLocationDetails(panel, loc, model, {
             const locDesc = [item.floor, item.room, item.landmark].filter(Boolean).join(" · ");
             card.append(metaBadges, el("strong", item.subject), ...(locDesc ? [el("p", locDesc, "row-meta")] : []));
             const act = el("div", undefined, "badges");
-            const navBtn = el("button", "Locate & navigate", "intel-ticket-link pill");
+            const navBtn = el("button", "Locate Problem", "locate-btn");
             navBtn.type = "button";
             navBtn.addEventListener("click", () => onLocateComplaintItem?.(item.id));
             const openBtn = el("button", "Open ticket", "pill");
@@ -795,7 +798,9 @@ export function renderCampusMapView(container, model, {
     const grid = el("div", undefined, "map-grid");
 
     const mapColumn = el("div", undefined, "map-canvas-col");
-    mapColumn.append(renderSvgMap(model, visibleLocations, activeLoc?.code ?? null, { isStaff, activeRoute, activeDestination, onSelectLocation }));
+    const canvasFrame = el("div", undefined, "map-canvas-frame");
+    canvasFrame.append(renderSvgMap(model, visibleLocations, activeLoc?.code ?? null, { isStaff, activeRoute, activeDestination, onSelectLocation }));
+    mapColumn.append(canvasFrame);
 
     // Accessible clickable location directory below SVG for mobile touch & screen readers
     const markerChips = el("div", undefined, "map-chips");

@@ -30,20 +30,82 @@
 
     <div id="workspace" class="shell" hidden>
         <aside class="rail">
-            <div class="brand"><span aria-hidden="true">CH</span> Campus Helpdesk</div>
-            <nav aria-label="Workspace">
-                <button id="requests-nav" type="button" aria-current="page">Requests</button>
-                <button id="map-nav" type="button">Campus Map</button>
-                <button id="notices-nav" type="button">Notices</button>
-                <button id="intelligence-nav" type="button" hidden>Campus Intelligence</button>
-                <button id="qr-nav" type="button" hidden>Location QRs</button>
-                <button id="intake-nav" type="button">New request</button>
+            <div class="rail-head">
+                <div class="brand"><span aria-hidden="true">CH</span> Campus Helpdesk</div>
+                <button id="mobile-nav-toggle" type="button" class="mobile-nav-toggle" aria-expanded="false" aria-controls="workspace-nav">Menu</button>
+            </div>
+            <nav id="workspace-nav" class="rail-nav" aria-label="Workspace">
+                <div class="rail-cta">
+                    <button id="intake-nav" type="button" class="rail-action-btn">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        <span class="nav-label">New request</span>
+                    </button>
+                </div>
+                <p class="nav-group-label">Main</p>
+                <div class="nav-group">
+                    <button id="dashboard-nav" type="button" aria-current="page">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        <span class="nav-label">Dashboard</span>
+                    </button>
+                    <button id="requests-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+                        <span class="nav-label">Requests</span>
+                    </button>
+                </div>
+                <p class="nav-group-label">Intelligence</p>
+                <div class="nav-group">
+                    <button id="map-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>
+                        <span class="nav-label">Campus Map</span>
+                    </button>
+                    <button id="intelligence-nav" type="button" hidden>
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+                        <span class="nav-label">Campus Intelligence</span>
+                    </button>
+                </div>
+                <p class="nav-group-label">Campus Services</p>
+                <div class="nav-group">
+                    <button id="voting-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        <span class="nav-label">Community Voting</span>
+                    </button>
+                    <button id="lostfound-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+                        <span class="nav-label">Lost &amp; Found</span>
+                    </button>
+                    <button id="helpexchange-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        <span class="nav-label">Help Exchange</span>
+                    </button>
+                </div>
+                <p class="nav-group-label">Operations</p>
+                <div class="nav-group">
+                    <button id="workorders-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                        <span class="nav-label">Work Orders</span>
+                    </button>
+                    <button id="queue-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                        <span class="nav-label">Staff Queue</span>
+                    </button>
+                </div>
+                <p class="nav-group-label">Communication</p>
+                <div class="nav-group">
+                    <button id="notices-nav" type="button">
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        <span class="nav-label">Notices</span>
+                    </button>
+                    <button id="qr-nav" type="button" hidden>
+                        <svg class="nav-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM19 19h2v2h-2z"/></svg>
+                        <span class="nav-label">Location QR</span>
+                    </button>
+                </div>
             </nav>
             <div class="session">
-                <div><strong id="account-name"></strong><small id="account-role"></small></div>
+                <div class="session-identity"><strong id="account-name"></strong><small id="account-role"></small></div>
                 <div class="session-actions">
                     <button id="theme-toggle" type="button" class="theme-toggle" aria-pressed="false" aria-label="Switch to dark mode">Dark mode</button>
-                    <button id="signout" type="button">Sign out</button>
+                    <button id="signout" type="button" class="signout-btn">Sign out</button>
                 </div>
             </div>
         </aside>
@@ -51,13 +113,14 @@
         <main id="main">
             <header class="page-head">
                 <div>
-                    <h1 id="page-title">Requests</h1>
+                    <h1 id="page-title">Dashboard</h1>
                     <p id="page-description"></p>
                 </div>
                 <button id="new-request" type="button" class="primary">New request</button>
             </header>
             <p id="notice" class="notice" role="status"></p>
-            <div id="requests-view">
+            <section id="dashboard-view" class="dashboard-view" aria-label="Dashboard"></section>
+            <div id="requests-view" hidden>
                 <section class="filters" aria-label="Filter requests">
                     <label>Search <input id="query" type="search" placeholder="Request, message or reference"></label>
                     <label>Status <select id="status-filter"></select></label>
@@ -74,6 +137,11 @@
             <section id="intelligence-view" class="intelligence-view" aria-label="Campus Intelligence" hidden></section>
             <section id="map-view" class="map-view" aria-label="Campus Map Intelligence" hidden></section>
             <section id="notices-view" class="notices-view" aria-label="Campus Notice Radar" hidden></section>
+            <section id="voting-view" class="feature-view" aria-label="Campus Community Voting" hidden></section>
+            <section id="workorders-view" class="feature-view" aria-label="Campus Work Order System" hidden></section>
+            <section id="lostfound-view" class="feature-view" aria-label="Campus Lost &amp; Found" hidden></section>
+            <section id="queue-view" class="feature-view" aria-label="Smart Staff Queue" hidden></section>
+            <section id="helpexchange-view" class="feature-view" aria-label="Campus Help Exchange" hidden></section>
             <section id="qr-view" class="qr-view" aria-label="Campus QR Connect" hidden></section>
         </main>
     </div>
