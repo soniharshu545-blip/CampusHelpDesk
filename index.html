@@ -19,7 +19,10 @@
             <p class="local-label">Local demo · Sample requests only</p>
         </div>
         <form id="signin-form" class="signin-form">
-            <h2>Choose a demo account</h2>
+            <div class="dialog-head">
+                <h2>Choose a demo account</h2>
+                <button id="signin-theme-toggle" type="button" class="theme-toggle" aria-pressed="false" aria-label="Switch to dark mode">Dark mode</button>
+            </div>
             <label>Account <select name="account" id="account-picker"></select></label>
             <button class="primary" type="submit">Sign in</button>
         </form>
@@ -38,7 +41,10 @@
             </nav>
             <div class="session">
                 <div><strong id="account-name"></strong><small id="account-role"></small></div>
-                <button id="signout" type="button">Sign out</button>
+                <div class="session-actions">
+                    <button id="theme-toggle" type="button" class="theme-toggle" aria-pressed="false" aria-label="Switch to dark mode">Dark mode</button>
+                    <button id="signout" type="button">Sign out</button>
+                </div>
             </div>
         </aside>
 

@@ -59,6 +59,7 @@ const screen = {
     photoModal: byId("photo-modal"), photoModalStage: byId("photo-modal-stage"),
     photoModalImg: byId("photo-modal-img"), photoModalError: byId("photo-modal-error"),
     photoModalMeta: byId("photo-modal-meta"), photoModalClose: byId("photo-modal-close"),
+    themeToggle: byId("theme-toggle"), signinThemeToggle: byId("signin-theme-toggle"),
 };
 
 const state = {
@@ -73,6 +74,45 @@ const state = {
     pendingPhoto: null, photoRunId: 0, photoProcessing: false, lastPhotoTrigger: null,
 };
 const sessionKey = "campus-helpdesk-demo-account";
+const themeKey = "campus-helpdesk-theme-v1";
+let currentTheme = "light";
+
+function readSavedTheme() {
+    try {
+        return localStorage.getItem(themeKey) === "dark" ? "dark" : "light";
+    } catch {
+        return "light";
+    }
+}
+
+function applyTheme(mode, { persist = true } = {}) {
+    currentTheme = mode === "dark" ? "dark" : "light";
+    if (typeof document !== "undefined" && document?.documentElement) {
+        if (document.documentElement.dataset) {
+            document.documentElement.dataset.theme = currentTheme;
+        }
+        document.documentElement.setAttribute?.("data-theme", currentTheme);
+    }
+    const isDark = currentTheme === "dark";
+    for (const btn of [screen.themeToggle, screen.signinThemeToggle]) {
+        if (!btn) continue;
+        btn.textContent = isDark ? "Light mode" : "Dark mode";
+        btn.setAttribute("aria-pressed", String(isDark));
+        btn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+        btn.title = isDark ? "Switch to light mode" : "Switch to dark mode";
+    }
+    if (persist) {
+        try {
+            localStorage.setItem(themeKey, currentTheme);
+        } catch {
+            /* ignore storage errors when toggling theme */
+        }
+    }
+}
+
+applyTheme(readSavedTheme(), { persist: false });
+screen.themeToggle?.addEventListener("click", () => applyTheme(currentTheme === "dark" ? "light" : "dark"));
+screen.signinThemeToggle?.addEventListener("click", () => applyTheme(currentTheme === "dark" ? "light" : "dark"));
 const isStaff = () => state.actor?.role === "Staff";
 const intelligence = createIntelligenceController({
     getSeed: () => state.seed,
@@ -1370,6 +1410,9 @@ window.addEventListener("storage", event => {
     if (event.key === MAP_LAYOUT_STORAGE_KEY || event.key === FACILITY_STATUS_STORAGE_KEY || event.key === LOCATOR_CONFIG_STORAGE_KEY || event.key === null) {
         refreshStructuredLocationOptions({ preserveSelection: true });
         if (state.view === "map") renderMapView();
+    }
+    if (event.key === themeKey || event.key === null) {
+        applyTheme(readSavedTheme(), { persist: false });
     }
 });
 

@@ -86,11 +86,13 @@ function renderSvgMap(model, visibleLocations, selectedCode, { isStaff, activeRo
     });
 
     svg.append(svgEl("rect", {
+        class: "map-svg-bg",
         x: 0, y: 0, width: SCHEMATIC_CANVAS.width, height: SCHEMATIC_CANVAS.height,
         rx: 6, fill: "#fbfaf3", stroke: "#d9dbce", "stroke-width": 2,
     }));
 
     svg.append(svgEl("text", {
+        class: "map-svg-note",
         x: SCHEMATIC_CANVAS.width - 18, y: 24, "text-anchor": "end",
         fill: "#647063", "font-size": "11", "font-weight": "600",
     }, "EDITABLE SCHEMATIC LAYOUT — NOT SURVEYED GEOGRAPHY"));
@@ -98,10 +100,12 @@ function renderSvgMap(model, visibleLocations, selectedCode, { isStaff, activeRo
     // Draw zone blocks
     for (const z of model.zones) {
         svg.append(svgEl("rect", {
+            class: "map-zone-rect",
             x: z.x, y: z.y, width: z.w, height: z.h, rx: 6,
             fill: z.fill, stroke: "#c4cab9", "stroke-width": 1.5, "stroke-dasharray": "5 3",
         }));
         svg.append(svgEl("text", {
+            class: "map-zone-label",
             x: z.x + 12, y: z.y + 22, fill: "#263f34", "font-size": "13", "font-weight": "700",
         }, z.label));
     }
@@ -179,6 +183,7 @@ function renderSvgMap(model, visibleLocations, selectedCode, { isStaff, activeRo
         }
 
         g.append(svgEl("text", {
+            class: "map-marker-label",
             y: 28, "text-anchor": "middle", fill: "#212820", "font-size": "11", "font-weight": isSelected ? "700" : "600",
             opacity: shown ? "1" : "0.35",
         }, shortMarkerLabel(loc.label)));
@@ -235,9 +240,9 @@ function renderIndoorFloorSection(panel, building, floorSchema, activeFloor, act
         role: "img",
         "aria-label": `${building} ${chosenFloor} indoor schematic`,
     });
-    svg.append(svgEl("rect", { x: 8, y: 8, width: 404, height: 184, rx: 5, fill: "#faf8f1", stroke: "#c4cab9", "stroke-width": 1.5 }));
-    svg.append(svgEl("rect", { x: 24, y: 98, width: 372, height: 22, rx: 3, fill: "#e6ebe1", stroke: "#cad2c3", "stroke-width": 1 }));
-    svg.append(svgEl("text", { x: 30, y: 113, fill: "#515b50", "font-size": "10", "font-weight": "600" }, `${chosenFloor} — Conceptual corridor passage`));
+    svg.append(svgEl("rect", { class: "indoor-svg-bg", x: 8, y: 8, width: 404, height: 184, rx: 5, fill: "#faf8f1", stroke: "#c4cab9", "stroke-width": 1.5 }));
+    svg.append(svgEl("rect", { class: "indoor-corridor", x: 24, y: 98, width: 372, height: 22, rx: 3, fill: "#e6ebe1", stroke: "#cad2c3", "stroke-width": 1 }));
+    svg.append(svgEl("text", { class: "indoor-corridor-label", x: 30, y: 113, fill: "#515b50", "font-size": "10", "font-weight": "600" }, `${chosenFloor} — Conceptual corridor passage`));
 
     for (const node of floorNodes) {
         const isDest = activeDestination && (
@@ -250,7 +255,7 @@ function renderIndoorFloorSection(panel, building, floorSchema, activeFloor, act
         const ng = svgEl("g", { class: "indoor-node", transform: `translate(${node.x}, ${node.y})` });
         if (isDest) ng.append(svgEl("circle", { r: 16, fill: "none", stroke: "#9c2f1f", "stroke-width": 2.5 }));
         ng.append(svgEl("circle", { r: 10, fill, stroke: "#fff", "stroke-width": 1.5 }));
-        ng.append(svgEl("text", { y: 20, "text-anchor": "middle", fill: "#212820", "font-size": "10", "font-weight": isDest ? "700" : "600" }, node.label));
+        ng.append(svgEl("text", { class: "indoor-node-label", y: 20, "text-anchor": "middle", fill: "#212820", "font-size": "10", "font-weight": isDest ? "700" : "600" }, node.label));
         svg.append(ng);
     }
     sec.append(svg);
