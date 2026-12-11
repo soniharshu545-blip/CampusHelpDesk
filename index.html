@@ -30,6 +30,10 @@
             <div class="brand"><span aria-hidden="true">CH</span> Campus Helpdesk</div>
             <nav aria-label="Workspace">
                 <button id="requests-nav" type="button" aria-current="page">Requests</button>
+                <button id="map-nav" type="button">Campus Map</button>
+                <button id="notices-nav" type="button">Notices</button>
+                <button id="intelligence-nav" type="button" hidden>Campus Intelligence</button>
+                <button id="qr-nav" type="button" hidden>Location QRs</button>
                 <button id="intake-nav" type="button">New request</button>
             </nav>
             <div class="session">
@@ -47,18 +51,24 @@
                 <button id="new-request" type="button" class="primary">New request</button>
             </header>
             <p id="notice" class="notice" role="status"></p>
-            <section class="filters" aria-label="Filter requests">
-                <label>Search <input id="query" type="search" placeholder="Request, message or reference"></label>
-                <label>Status <select id="status-filter"></select></label>
-                <label id="priority-field">Priority <select id="priority-filter"></select></label>
-            </section>
-            <div class="desk-grid">
-                <section class="requests" aria-label="Requests">
-                    <p id="request-count" class="count"></p>
-                    <div id="request-list" class="request-list"></div>
+            <div id="requests-view">
+                <section class="filters" aria-label="Filter requests">
+                    <label>Search <input id="query" type="search" placeholder="Request, message or reference"></label>
+                    <label>Status <select id="status-filter"></select></label>
+                    <label id="priority-field">Priority <select id="priority-filter"></select></label>
                 </section>
-                <article id="ticket" class="ticket" aria-label="Selected request"></article>
+                <div class="desk-grid">
+                    <section class="requests" aria-label="Requests">
+                        <p id="request-count" class="count"></p>
+                        <div id="request-list" class="request-list"></div>
+                    </section>
+                    <article id="ticket" class="ticket" aria-label="Selected request"></article>
+                </div>
             </div>
+            <section id="intelligence-view" class="intelligence-view" aria-label="Campus Intelligence" hidden></section>
+            <section id="map-view" class="map-view" aria-label="Campus Map Intelligence" hidden></section>
+            <section id="notices-view" class="notices-view" aria-label="Campus Notice Radar" hidden></section>
+            <section id="qr-view" class="qr-view" aria-label="Campus QR Connect" hidden></section>
         </main>
     </div>
 
@@ -71,10 +81,80 @@
             <label id="reporter-field">Student name <input name="reporter" maxlength="80"></label>
             <label>Subject <input name="subject" maxlength="100" placeholder="e.g. Wi-Fi down in room 217" required></label>
             <label>Where did this happen? <input name="location" maxlength="120" placeholder="Building or room, if applicable"></label>
+            <div class="locator-fields" aria-label="Structured campus location selector">
+                <label>Area <select id="intake-loc-area"></select></label>
+                <label>Building / Block <select id="intake-loc-building"></select></label>
+                <label>Floor <select id="intake-loc-floor"></select></label>
+                <label>Room / Facility <select id="intake-loc-room"></select></label>
+            </div>
+            <label>Specific spot or landmark (optional) <input id="intake-loc-landmark" name="landmark" maxlength="120" placeholder="e.g. Near Electrical Panel or Custom Room 204"></label>
+            <div class="intake-tools">
+                <label>Or pick registered location <select id="registered-location-picker"></select></label>
+                <button type="button" id="toggle-qr-scanner">Scan location QR</button>
+            </div>
+            <div id="qr-scanner-panel" class="qr-scanner-panel" hidden>
+                <div class="badges">
+                    <button type="button" id="qr-camera-start">Use camera</button>
+                    <button type="button" id="qr-camera-stop" hidden>Stop camera</button>
+                    <label class="qr-file-label">Scan QR image <input type="file" id="qr-file-input" accept="image/*"></label>
+                </div>
+                <video id="qr-video" class="qr-video" playsinline muted hidden></video>
+                <div class="qr-manual-row">
+                    <input type="text" id="qr-code-input" maxlength="200" placeholder="Or enter scanned QR code (e.g. HST-NK217)">
+                    <button type="button" id="qr-verify-btn">Verify QR</button>
+                    <button type="button" id="qr-open-map" hidden>Open on Map</button>
+                    <button type="button" id="qr-set-start" hidden>Navigate from here</button>
+                </div>
+                <p id="qr-status" class="row-meta" role="status"></p>
+            </div>
             <label>What happened? <textarea name="message" rows="5" maxlength="2400" required></textarea></label>
+            <div id="voice-intake-panel" class="voice-intake-panel">
+                <div class="voice-inline">
+                    <select id="voice-lang" aria-label="Complaint voice language"></select>
+                    <button type="button" id="voice-mic-btn" class="voice-btn">Speak complaint</button>
+                    <span id="voice-status" class="row-meta" role="status">Optional speech-to-text, or type normally.</span>
+                </div>
+                <div id="voice-preview" class="voice-preview" hidden></div>
+                <label id="voice-confirm-wrap" class="notice-checkbox-label" hidden>
+                    <input type="checkbox" id="voice-confirm-checkbox" name="voiceConfirmed">
+                    <span>I reviewed my spoken complaint details above and confirm submitting this request.</span>
+                </label>
+            </div>
+            <div id="photo-upload-panel" class="photo-upload-panel">
+                <label>Add a photo <span class="row-meta">(Optional · JPG, PNG or WebP, max 10 MB)</span>
+                    <input type="file" id="photo-input" name="photoFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
+                </label>
+                <div class="photo-actions">
+                    <button type="button" id="photo-camera-btn" class="voice-btn">Take photo</button>
+                    <input type="file" id="photo-camera-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" capture="environment" hidden aria-label="Capture photo with camera">
+                    <span id="photo-status" class="row-meta" role="status">One photo max. Compressed in your browser before saving.</span>
+                </div>
+                <p id="photo-error" class="error" role="alert"></p>
+                <div id="photo-preview" class="photo-preview" hidden>
+                    <img id="photo-preview-img" class="photo-preview-img" alt="Selected photo preview">
+                    <div class="photo-preview-meta">
+                        <strong id="photo-filename"></strong>
+                        <span id="photo-size-info" class="row-meta"></span>
+                        <button type="button" id="photo-remove-btn">Remove photo</button>
+                    </div>
+                </div>
+            </div>
             <p id="intake-error" class="error" role="alert"></p>
             <div class="button-row"><button class="primary" id="submit-intake" type="submit">Submit request</button></div>
         </form>
+    </dialog>
+    <dialog id="photo-modal" class="photo-modal" aria-labelledby="photo-modal-title">
+        <div class="photo-modal-frame">
+            <div class="dialog-head">
+                <h2 id="photo-modal-title">Attached photo</h2>
+                <button type="button" id="photo-modal-close" aria-label="Close photo view">Close</button>
+            </div>
+            <div id="photo-modal-stage" class="photo-modal-stage">
+                <img id="photo-modal-img" class="photo-modal-img" alt="Enlarged complaint photo">
+                <p id="photo-modal-error" class="error" role="alert" hidden></p>
+            </div>
+            <p id="photo-modal-meta" class="row-meta"></p>
+        </div>
     </dialog>
     <noscript>This local workspace needs JavaScript.</noscript>
 </body>
